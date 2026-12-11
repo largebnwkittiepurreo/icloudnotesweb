@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.11
+// @version      0.12
 // @description  隐藏 iCloud 横幅、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -13,10 +13,10 @@
 // ==/UserScript==
 
 (() => {
-  const appZoom = 1.15;
-  const folderFontSize = 21;
-  const folderRowHeight = 52;
-  const noteListFontSize = 20;
+  const appZoom = 2.3;
+  const folderFontSize = 24;
+  const folderRowHeight = 56;
+  const noteListFontSize = 24;
   const toolbarIconScale = 1.4;
   const frameSelector = 'iframe[src*="/applications/notes3/"]';
   const badgeStyle = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;'
@@ -153,6 +153,7 @@
   const buttonSelector = '.nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table)';
   GM_addStyle(`
     .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
+    body { min-width: 0 !important; min-height: 0 !important; }
 
     #icloud-notes-back-to-list {
       display: none;
