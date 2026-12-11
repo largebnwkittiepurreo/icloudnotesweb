@@ -1,18 +1,20 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.9
+// @version      0.10
 // @description  隐藏 iCloud 横幅、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
 // @match        https://www.icloud.com/applications/notes3/*
 // @grant        GM_addStyle
 // @grant        GM_info
+// @grant        unsafeWindow
 // @run-at       document-end
 // ==/UserScript==
 
 (() => {
-  const folderFontSize = 18;
+  const appZoom = 1.15;
+  const folderFontSize = 19;
   const noteListFontSize = 20;
   const toolbarIconScale = 1.4;
   const frameSelector = 'iframe[src*="/applications/notes3/"]';
@@ -49,8 +51,10 @@
     frame.style.setProperty('inset', '0 auto auto 0', 'important');
     frame.style.setProperty('margin', '0', 'important');
     frame.style.setProperty('border', '0', 'important');
-    frame.style.setProperty('width', '100%', 'important');
-    frame.style.setProperty('height', '100%', 'important');
+    frame.style.setProperty('width', `${100 / appZoom}vw`, 'important');
+    frame.style.setProperty('height', `${100 / appZoom}vh`, 'important');
+    frame.style.setProperty('transform-origin', 'top left', 'important');
+    frame.style.setProperty('transform', `scale(${appZoom})`, 'important');
     showBadge(doc);
     return true;
   }
@@ -63,8 +67,10 @@
         inset: 0 auto auto 0 !important;
         margin: 0 !important;
         border: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
+        width: ${100 / appZoom}vw !important;
+        height: ${100 / appZoom}vh !important;
+        transform-origin: top left !important;
+        transform: scale(${appZoom}) !important;
       }
     `);
     applyOuterLayout(document, document.querySelector(frameSelector));
@@ -82,8 +88,57 @@
   }
 
   if (!outerLayoutApplied) showBadge(document, ' · frame');
+  const zoom = outerLayoutApplied ? appZoom : 1;
   const folderRow = '.folder-panel-view .folder-list-item-container';
   const selectedFolder = `${folderRow}[aria-selected="true"] > .folder-list-item-row > .folder-title-select-button`;
+
+  let pendingFolderChange;
+  const patchedControllers = new WeakSet();
+
+  document.addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
+    pendingFolderChange = undefined;
+
+    const folder = event.target.closest?.('.folder-title-select-button')?.closest(folderRow);
+    if (!folder || folder.getAttribute('aria-selected') === 'true') return;
+
+    const controller = unsafeWindow.NotesApp?.Debug?.notesList?.noteListContentViewController;
+    if (typeof controller?.update !== 'function' || typeof controller.selectItemIfNeeded !== 'function') return;
+
+    if (!patchedControllers.has(controller)) {
+      const update = controller.update;
+      const updateWithoutAutoSelect = function (...args) {
+        if (pendingFolderChange?.controller !== this
+          || pendingFolderChange.previousFolder === this.selectedFolder
+          || this.isNavigating) {
+          return update.apply(this, args);
+        }
+
+        // 原应用仍然更新列表，只跳过该次更新中的正文自动选中。
+        const selectItem = this.selectItemIfNeeded;
+        const ownMethod = Object.hasOwn(this, 'selectItemIfNeeded');
+        const skipSelection = function () {
+          if (this.selectedNote) this.selectedNote = null;
+        };
+        this.selectItemIfNeeded = typeof exportFunction === 'function'
+          ? exportFunction(skipSelection, unsafeWindow)
+          : skipSelection;
+        try {
+          return update.apply(this, args);
+        } finally {
+          if (ownMethod) this.selectItemIfNeeded = selectItem;
+          else delete this.selectItemIfNeeded;
+        }
+      };
+
+      controller.update = typeof exportFunction === 'function'
+        ? exportFunction(updateWithoutAutoSelect, unsafeWindow)
+        : updateWithoutAutoSelect;
+      patchedControllers.add(controller);
+    }
+
+    pendingFolderChange = { controller, previousFolder: controller.selectedFolder };
+  }, true);
 
   const backButton = document.createElement('button');
   backButton.type = 'button';
@@ -135,21 +190,25 @@
     }
 
     ${buttonSelector} {
-      min-width: ${20 * toolbarIconScale + 8}px !important;
-      min-height: ${16 * toolbarIconScale + 4}px !important;
+      min-width: ${20 * toolbarIconScale / zoom + 8}px !important;
+      min-height: ${16 * toolbarIconScale / zoom + 4}px !important;
     }
 
     ${buttonSelector} > svg.icon-svg {
-      transform: scale(${toolbarIconScale});
+      transform: scale(${toolbarIconScale / zoom});
       transform-origin: center;
     }
 
+    .folder-list-item-container .folder-list-item-row {
+      min-height: 40px;
+    }
+
     .folder-list-item-row .folder-title {
-      font-size: ${folderFontSize}px !important;
+      font-size: ${folderFontSize / zoom}px !important;
     }
 
     .note-list-item-container .note-list-item-content .note-list-item-title {
-      font-size: ${noteListFontSize}px !important;
+      font-size: ${noteListFontSize / zoom}px !important;
       line-height: 1.25 !important;
     }
   `);
