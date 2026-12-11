@@ -1,0 +1,4 @@
+# Publish only the userscript and repository rules.
+*
+!/.gitignore
+!/icloud-notes.user.js
