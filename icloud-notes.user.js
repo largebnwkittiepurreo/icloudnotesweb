@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.6
+// @version      0.7
 // @description  放大备忘录、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -19,7 +19,7 @@
   const frameSelector = 'iframe[src*="/applications/notes3/"]';
   const frameZoomAttribute = 'data-icloud-notes-custom-zoom';
   const badgeStyle = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;'
-    + 'padding:4px 8px;border-radius:999px;background:#252525;color:#fff;'
+    + 'padding:4px 8px;border-radius:999px;background:#087443;color:#fff;'
     + 'font:12px/1.25 system-ui,sans-serif;pointer-events:none;';
 
   function showBadge(doc, suffix = '') {
@@ -35,8 +35,9 @@
   function applyOuterLayout(doc, frame) {
     if (!frame) return false;
 
-    const toolbar = doc.querySelector('.cloudos-toolbar');
-    toolbar?.style.setProperty('display', 'none', 'important');
+    for (const toolbar of doc.querySelectorAll('.cloudos-toolbar, .cloudos-toolbar-view')) {
+      toolbar.style.setProperty('display', 'none', 'important');
+    }
 
     if (frame.hasAttribute(frameZoomAttribute)) {
       showBadge(doc);
@@ -61,10 +62,16 @@
   }
 
   if (window === window.top && /^\/notes(?:\/|$)/.test(location.pathname)) {
-    applyOuterLayout(document, document.querySelector(frameSelector));
-    new MutationObserver(() => {
-      applyOuterLayout(document, document.querySelector(frameSelector));
-    }).observe(document.body, { childList: true, subtree: true });
+    GM_addStyle(`
+      .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
+    `);
+    const setLayout = () => applyOuterLayout(document, document.querySelector(frameSelector));
+    if (!setLayout()) {
+      const frameObserver = new MutationObserver(() => {
+        if (setLayout()) frameObserver.disconnect();
+      });
+      frameObserver.observe(document.body, { childList: true, subtree: true });
+    }
     return;
   }
 
@@ -80,8 +87,54 @@
 
   if (!zoomApplied) showBadge(document, ' · frame');
   const zoom = zoomApplied ? appZoom : 1;
+  const folderRow = '.folder-panel-view .folder-list-item-container';
+  const selectedFolder = `${folderRow}[aria-selected="true"] > .folder-list-item-row > .folder-title-select-button`;
+
+  document.addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
+    const title = event.target.closest?.('.folder-title-select-button');
+    const folder = title?.closest(folderRow);
+    if (folder?.getAttribute('aria-expanded') === 'false') {
+      folder.querySelector(':scope > .folder-list-item-row > .disclosure-button')?.click();
+    }
+  }, true);
+
+  const backButton = document.createElement('button');
+  backButton.type = 'button';
+  backButton.id = 'icloud-notes-back-to-list';
+  backButton.textContent = '‹ 返回笔记列表';
+  backButton.addEventListener('click', () => {
+    document.querySelector(selectedFolder)?.click();
+  });
+  document.body.append(backButton);
+
   const buttonSelector = '.nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table)';
   GM_addStyle(`
+    .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
+
+    #icloud-notes-back-to-list {
+      display: none;
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 100;
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--theme-color-separator, #767676);
+      border-radius: 8px;
+      background: var(--theme-color-backgroundPrimary, #fff);
+      color: var(--theme-color-labelPrimary, #222);
+      font: 14px system-ui, sans-serif;
+      touch-action: manipulation;
+    }
+
+    body:has(:is(.notes-one-panel-view, .notes-two-panels-view) ${selectedFolder}):not(:has(.notes-three-panels-view))
+      #icloud-notes-back-to-list { display: block; }
+
+    .folder-title-select-button, .folder-list-item-row > .disclosure-button {
+      touch-action: manipulation;
+    }
+
     ${buttonSelector} {
       min-width: ${20 * toolbarIconScale / zoom + 8}px !important;
       min-height: ${16 * toolbarIconScale / zoom + 4}px !important;
