@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.7
+// @version      0.8
 // @description  放大备忘录、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -52,6 +52,10 @@
       content.style.setProperty('height', '100%', 'important');
     }
 
+    frame.style.setProperty('position', 'fixed', 'important');
+    frame.style.setProperty('inset', '0 auto auto 0', 'important');
+    frame.style.setProperty('margin', '0', 'important');
+    frame.style.setProperty('border', '0', 'important');
     frame.style.setProperty('width', `${100 / appZoom}%`, 'important');
     frame.style.setProperty('height', `${100 / appZoom}%`, 'important');
     frame.style.setProperty('transform-origin', 'top left', 'important');
@@ -64,14 +68,18 @@
   if (window === window.top && /^\/notes(?:\/|$)/.test(location.pathname)) {
     GM_addStyle(`
       .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
+      ${frameSelector} {
+        position: fixed !important;
+        inset: 0 auto auto 0 !important;
+        margin: 0 !important;
+        border: 0 !important;
+        width: ${100 / appZoom}vw !important;
+        height: ${100 / appZoom}vh !important;
+        transform-origin: top left !important;
+        transform: scale(${appZoom}) !important;
+      }
     `);
-    const setLayout = () => applyOuterLayout(document, document.querySelector(frameSelector));
-    if (!setLayout()) {
-      const frameObserver = new MutationObserver(() => {
-        if (setLayout()) frameObserver.disconnect();
-      });
-      frameObserver.observe(document.body, { childList: true, subtree: true });
-    }
+    applyOuterLayout(document, document.querySelector(frameSelector));
     return;
   }
 
@@ -90,15 +98,6 @@
   const folderRow = '.folder-panel-view .folder-list-item-container';
   const selectedFolder = `${folderRow}[aria-selected="true"] > .folder-list-item-row > .folder-title-select-button`;
 
-  document.addEventListener('click', (event) => {
-    if (!event.isTrusted) return;
-    const title = event.target.closest?.('.folder-title-select-button');
-    const folder = title?.closest(folderRow);
-    if (folder?.getAttribute('aria-expanded') === 'false') {
-      folder.querySelector(':scope > .folder-list-item-row > .disclosure-button')?.click();
-    }
-  }, true);
-
   const backButton = document.createElement('button');
   backButton.type = 'button';
   backButton.id = 'icloud-notes-back-to-list';
@@ -115,17 +114,30 @@
     #icloud-notes-back-to-list {
       display: none;
       position: fixed;
-      bottom: 12px;
-      left: 12px;
+      bottom: 0;
+      inset-inline-start: 132px;
       z-index: 100;
-      min-height: 40px;
-      padding: 0 12px;
-      border: 1px solid var(--theme-color-separator, #767676);
-      border-radius: 8px;
-      background: var(--theme-color-backgroundPrimary, #fff);
-      color: var(--theme-color-labelPrimary, #222);
-      font: 14px system-ui, sans-serif;
+      min-height: 36px;
+      padding: 0 8px;
+      border: 0;
+      background: transparent;
+      color: var(--key-color, #a86d00);
+      font: 600 15px system-ui, sans-serif;
+      white-space: nowrap;
       touch-action: manipulation;
+    }
+
+    @supports (left: anchor(right)) {
+      .folder-panel-view .bottom-toolbar .folder-add-button {
+        anchor-name: --notes-new-folder;
+      }
+      #icloud-notes-back-to-list {
+        position-anchor: --notes-new-folder;
+        inset-inline-start: auto;
+        left: anchor(right);
+        top: anchor(top);
+        bottom: auto;
+      }
     }
 
     body:has(:is(.notes-one-panel-view, .notes-two-panels-view) ${selectedFolder}):not(:has(.notes-three-panels-view))
