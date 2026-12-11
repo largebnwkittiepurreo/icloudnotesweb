@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.13
+// @version      0.14
 // @description  隐藏 iCloud 横幅、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -14,7 +14,9 @@
 
 (() => {
   const portraitZoom = 2.3;
-  const landscapeZoom = 1.1;
+  // Notes switches to a single pane below 668 CSS pixels.
+  const landscapeLayoutWidth = 710;
+  const landscapeZoomSteps = [1.15, 1.35, 1.55, 1.75, 1.95, 2.15, portraitZoom];
   const folderFontSize = 24;
   const folderRowHeight = 56;
   const noteListFontSize = 24;
@@ -33,6 +35,12 @@
     badge.textContent = `Notes+ v${GM_info.script.version}${suffix}`;
     doc.body.append(badge);
   }
+
+  const landscapeZoomFallback = landscapeZoomSteps.map((zoom) => `
+    @media (orientation: landscape) and (min-width: ${Math.ceil(landscapeLayoutWidth * zoom)}px) {
+      ${frameSelector} { --notes-frame-zoom: ${zoom}; }
+    }
+  `).join('');
 
   const outerStyleId = 'icloud-notes-outer-layout';
   const outerStyle = `
@@ -55,7 +63,15 @@
       transform: scale(var(--notes-frame-zoom)) !important;
     }
     @media (orientation: landscape) {
-      ${frameSelector} { --notes-frame-zoom: ${landscapeZoom}; }
+      ${frameSelector} { --notes-frame-zoom: 1; }
+    }
+    ${landscapeZoomFallback}
+    @supports (opacity: calc(1px / 1px)) {
+      @media (orientation: landscape) {
+        ${frameSelector} {
+          --notes-frame-zoom: clamp(1, calc(100vw / ${landscapeLayoutWidth}px), ${portraitZoom});
+        }
+      }
     }
   `;
 
@@ -80,7 +96,19 @@
       }
       outerLayoutApplied = Boolean(outerDoc.defaultView.getComputedStyle(frame)
         .getPropertyValue('--notes-frame-zoom').trim());
-      if (outerLayoutApplied) showBadge(outerDoc);
+      if (outerLayoutApplied) {
+        showBadge(outerDoc);
+        const updateZoom = () => {
+          const transform = outerDoc.defaultView.getComputedStyle(frame).transform;
+          const zoom = new DOMMatrixReadOnly(transform).a;
+          const rootStyle = document.documentElement.style;
+          if (rootStyle.getPropertyValue('--notes-zoom') !== String(zoom)) {
+            rootStyle.setProperty('--notes-zoom', zoom);
+          }
+        };
+        updateZoom();
+        window.addEventListener('resize', updateZoom);
+      }
     }
   } catch (error) {
     if (error.name !== 'SecurityError') throw error;
@@ -151,9 +179,13 @@
   GM_addStyle(`
     .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
     body { min-width: 0 !important; min-height: 0 !important; }
-    :root { --notes-zoom: ${outerLayoutApplied ? portraitZoom : 1}; }
+    :root { --notes-zoom: 1; }
     @media (orientation: landscape) {
-      :root { --notes-zoom: ${outerLayoutApplied ? landscapeZoom : 1}; }
+      .notes-two-columns-split-view > .split-wrapper:first-child {
+        width: calc(300px / var(--notes-zoom)) !important;
+        inline-size: calc(300px / var(--notes-zoom)) !important;
+        flex: 0 0 calc(300px / var(--notes-zoom)) !important;
+      }
     }
 
     .main-view > :is(.notes-one-panel-view, .notes-one-panel-with-slideout-view, .notes-two-panels-view),
