@@ -1,63 +1,104 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.5
-// @description  调整文件夹名称和笔记列表标题字号
-// @match        https://www.icloud.com/notes*
+// @version      0.6
+// @description  放大备忘录、调整列表字号并显示脚本版本
+// @match        https://www.icloud.com/notes
+// @match        https://www.icloud.com/notes/*
 // @match        https://www.icloud.com/applications/notes3/*
 // @grant        GM_addStyle
+// @grant        GM_info
 // @run-at       document-end
 // ==/UserScript==
 
-const folderFontSize = 18;
-const noteListFontSize = 20;
-// 格式、清单和表格图标的放大倍数。
-const toolbarIconScale = 1.4;
-// 横屏时为 Notes 提供更宽的布局视口，并缩窄两列列表。
-const landscapeScale = 0.85;
-const wideLayout = '(min-width: 760px) and (orientation: landscape)';
+(() => {
+  const appZoom = 1.2;
+  const folderFontSize = 18;
+  const noteListFontSize = 20;
+  const toolbarIconScale = 1.4;
+  const frameSelector = 'iframe[src*="/applications/notes3/"]';
+  const frameZoomAttribute = 'data-icloud-notes-custom-zoom';
+  const badgeStyle = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;'
+    + 'padding:4px 8px;border-radius:999px;background:#252525;color:#fff;'
+    + 'font:12px/1.25 system-ui,sans-serif;pointer-events:none;';
 
-if (window === window.top && location.pathname.startsWith('/notes')) {
-  const frame = 'iframe[src*="/applications/notes3/"]';
-  GM_addStyle(`
-    body:has(${frame}) header.cloudos-toolbar { display: none !important; }
-    .application-content:has(${frame}) {
-      position: fixed !important;
-      inset: 0 !important;
-      width: 100% !important;
-      height: 100% !important;
+  function showBadge(doc, suffix = '') {
+    const id = 'icloud-notes-custom-version';
+    if (doc.getElementById(id)) return;
+    const badge = doc.createElement('div');
+    badge.id = id;
+    badge.style.cssText = badgeStyle;
+    badge.textContent = `Notes+ v${GM_info.script.version}${suffix}`;
+    doc.body.append(badge);
+  }
+
+  function applyOuterLayout(doc, frame) {
+    if (!frame) return false;
+
+    const toolbar = doc.querySelector('.cloudos-toolbar');
+    toolbar?.style.setProperty('display', 'none', 'important');
+
+    if (frame.hasAttribute(frameZoomAttribute)) {
+      showBadge(doc);
+      return true;
     }
-    @media ${wideLayout} {
-      ${frame} {
-        width: ${100 / landscapeScale}% !important;
-        height: ${100 / landscapeScale}% !important;
-        transform-origin: top left !important;
-        transform: scale(${landscapeScale}) !important;
-      }
+
+    const content = frame.closest('.application-content');
+    if (content) {
+      content.style.setProperty('position', 'fixed', 'important');
+      content.style.setProperty('inset', '0', 'important');
+      content.style.setProperty('width', '100%', 'important');
+      content.style.setProperty('height', '100%', 'important');
+    }
+
+    frame.style.setProperty('width', `${100 / appZoom}%`, 'important');
+    frame.style.setProperty('height', `${100 / appZoom}%`, 'important');
+    frame.style.setProperty('transform-origin', 'top left', 'important');
+    frame.style.setProperty('transform', `scale(${appZoom})`, 'important');
+    frame.setAttribute(frameZoomAttribute, '');
+    showBadge(doc);
+    return true;
+  }
+
+  if (window === window.top && /^\/notes(?:\/|$)/.test(location.pathname)) {
+    applyOuterLayout(document, document.querySelector(frameSelector));
+    new MutationObserver(() => {
+      applyOuterLayout(document, document.querySelector(frameSelector));
+    }).observe(document.body, { childList: true, subtree: true });
+    return;
+  }
+
+  let zoomApplied = false;
+  try {
+    // 同源时，即使浏览器只在 Notes iframe 里运行脚本，也可以设置外层页面。
+    const frame = window.frameElement;
+    zoomApplied = Boolean(frame?.matches(frameSelector))
+      && (frame.hasAttribute(frameZoomAttribute) || applyOuterLayout(frame.ownerDocument, frame));
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+  }
+
+  if (!zoomApplied) showBadge(document, ' · frame');
+  const zoom = zoomApplied ? appZoom : 1;
+  const buttonSelector = '.nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table)';
+  GM_addStyle(`
+    ${buttonSelector} {
+      min-width: ${20 * toolbarIconScale / zoom + 8}px !important;
+      min-height: ${16 * toolbarIconScale / zoom + 4}px !important;
+    }
+
+    ${buttonSelector} > svg.icon-svg {
+      transform: scale(${toolbarIconScale / zoom});
+      transform-origin: center;
+    }
+
+    .folder-list-item-row .folder-title {
+      font-size: ${folderFontSize / zoom}px !important;
+    }
+
+    .note-list-item-container .note-list-item-content .note-list-item-title {
+      font-size: ${noteListFontSize / zoom}px !important;
+      line-height: 1.25 !important;
     }
   `);
-} else {
-  GM_addStyle(`
-  :root { --notes-list-scale: 1; }
-  @media (min-width: ${760 / landscapeScale}px) and (orientation: landscape) {
-    :root { --notes-list-scale: ${landscapeScale}; }
-  }
-  .nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table) {
-    min-width: calc(20px * ${toolbarIconScale} / var(--notes-list-scale) + 8px) !important;
-    min-height: calc(16px * ${toolbarIconScale} / var(--notes-list-scale) + 4px) !important;
-  }
-  .nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table) > svg.icon-svg {
-    transform: scale(calc(${toolbarIconScale} / var(--notes-list-scale)));
-    transform-origin: center;
-  }
-
-  .folder-list-item-row .folder-title {
-    font-size: calc(${folderFontSize}px / var(--notes-list-scale)) !important;
-  }
-
-  .note-list-item-container .note-list-item-content .note-list-item-title {
-    font-size: calc(${noteListFontSize}px / var(--notes-list-scale)) !important;
-    line-height: 1.25 !important;
-  }
-`);
-}
+})();
