@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.4
+// @version      0.5
 // @description  调整文件夹名称和笔记列表标题字号
 // @match        https://www.icloud.com/notes*
 // @match        https://www.icloud.com/applications/notes3/*
@@ -11,6 +11,8 @@
 
 const folderFontSize = 18;
 const noteListFontSize = 20;
+// 格式、清单和表格图标的放大倍数。
+const toolbarIconScale = 1.4;
 // 横屏时为 Notes 提供更宽的布局视口，并缩窄两列列表。
 const landscapeScale = 0.85;
 const wideLayout = '(min-width: 760px) and (orientation: landscape)';
@@ -40,6 +42,15 @@ if (window === window.top && location.pathname.startsWith('/notes')) {
   @media (min-width: ${760 / landscapeScale}px) and (orientation: landscape) {
     :root { --notes-list-scale: ${landscapeScale}; }
   }
+  .nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table) {
+    min-width: calc(20px * ${toolbarIconScale} / var(--notes-list-scale) + 8px) !important;
+    min-height: calc(16px * ${toolbarIconScale} / var(--notes-list-scale) + 4px) !important;
+  }
+  .nav-bar-group.center .nav-bar-button:is(.format, .checklist, .table) > svg.icon-svg {
+    transform: scale(calc(${toolbarIconScale} / var(--notes-list-scale)));
+    transform-origin: center;
+  }
+
   .folder-list-item-row .folder-title {
     font-size: calc(${folderFontSize}px / var(--notes-list-scale)) !important;
   }
