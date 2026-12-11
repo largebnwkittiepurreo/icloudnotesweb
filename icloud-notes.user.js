@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.12
+// @version      0.13
 // @description  隐藏 iCloud 横幅、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -13,7 +13,8 @@
 // ==/UserScript==
 
 (() => {
-  const appZoom = 2.3;
+  const portraitZoom = 2.3;
+  const landscapeZoom = 1.1;
   const folderFontSize = 24;
   const folderRowHeight = 56;
   const noteListFontSize = 24;
@@ -33,63 +34,59 @@
     doc.body.append(badge);
   }
 
-  function applyOuterLayout(doc, frame) {
-    if (!frame) return false;
-
-    for (const toolbar of doc.querySelectorAll('.cloudos-toolbar, .cloudos-toolbar-view')) {
-      toolbar.style.setProperty('display', 'none', 'important');
+  const outerStyleId = 'icloud-notes-outer-layout';
+  const outerStyle = `
+    .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
+    .application-content:has(${frameSelector}) {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
     }
-
-    const content = frame.closest('.application-content');
-    if (content) {
-      content.style.setProperty('position', 'fixed', 'important');
-      content.style.setProperty('inset', '0', 'important');
-      content.style.setProperty('width', '100%', 'important');
-      content.style.setProperty('height', '100%', 'important');
+    ${frameSelector} {
+      --notes-frame-zoom: ${portraitZoom};
+      position: fixed !important;
+      inset: 0 auto auto 0 !important;
+      margin: 0 !important;
+      border: 0 !important;
+      width: calc(100vw / var(--notes-frame-zoom)) !important;
+      height: calc(100vh / var(--notes-frame-zoom)) !important;
+      transform-origin: top left !important;
+      transform: scale(var(--notes-frame-zoom)) !important;
     }
-
-    frame.style.setProperty('position', 'fixed', 'important');
-    frame.style.setProperty('inset', '0 auto auto 0', 'important');
-    frame.style.setProperty('margin', '0', 'important');
-    frame.style.setProperty('border', '0', 'important');
-    frame.style.setProperty('width', `${100 / appZoom}vw`, 'important');
-    frame.style.setProperty('height', `${100 / appZoom}vh`, 'important');
-    frame.style.setProperty('transform-origin', 'top left', 'important');
-    frame.style.setProperty('transform', `scale(${appZoom})`, 'important');
-    showBadge(doc);
-    return true;
-  }
+    @media (orientation: landscape) {
+      ${frameSelector} { --notes-frame-zoom: ${landscapeZoom}; }
+    }
+  `;
 
   if (window === window.top && /^\/notes(?:\/|$)/.test(location.pathname)) {
-    GM_addStyle(`
-      .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
-      ${frameSelector} {
-        position: fixed !important;
-        inset: 0 auto auto 0 !important;
-        margin: 0 !important;
-        border: 0 !important;
-        width: ${100 / appZoom}vw !important;
-        height: ${100 / appZoom}vh !important;
-        transform-origin: top left !important;
-        transform: scale(${appZoom}) !important;
-      }
-    `);
-    applyOuterLayout(document, document.querySelector(frameSelector));
+    const style = GM_addStyle(outerStyle);
+    if (style) style.id = outerStyleId;
+    showBadge(document);
     return;
   }
 
   let outerLayoutApplied = false;
   try {
-    // 同源时，即使浏览器只在 Notes iframe 里运行脚本，也可以设置外层页面。
+    // 同源时，即使脚本只从 Notes iframe 启动，也能补上外层样式。
     const frame = window.frameElement;
-    outerLayoutApplied = Boolean(frame?.matches(frameSelector))
-      && applyOuterLayout(frame.ownerDocument, frame);
+    if (frame?.matches(frameSelector)) {
+      const outerDoc = frame.ownerDocument;
+      if (!outerDoc.getElementById(outerStyleId)) {
+        const style = outerDoc.createElement('style');
+        style.id = outerStyleId;
+        style.textContent = outerStyle;
+        outerDoc.head.append(style);
+      }
+      outerLayoutApplied = Boolean(outerDoc.defaultView.getComputedStyle(frame)
+        .getPropertyValue('--notes-frame-zoom').trim());
+      if (outerLayoutApplied) showBadge(outerDoc);
+    }
   } catch (error) {
     if (error.name !== 'SecurityError') throw error;
   }
 
   if (!outerLayoutApplied) showBadge(document, ' · frame');
-  const zoom = outerLayoutApplied ? appZoom : 1;
   const folderRow = '.folder-panel-view .folder-list-item-container';
   const selectedFolder = `${folderRow}[aria-selected="true"] > .folder-list-item-row > .folder-title-select-button`;
 
@@ -154,6 +151,21 @@
   GM_addStyle(`
     .cloudos-toolbar, .cloudos-toolbar-view { display: none !important; }
     body { min-width: 0 !important; min-height: 0 !important; }
+    :root { --notes-zoom: ${outerLayoutApplied ? portraitZoom : 1}; }
+    @media (orientation: landscape) {
+      :root { --notes-zoom: ${outerLayoutApplied ? landscapeZoom : 1}; }
+    }
+
+    .main-view > :is(.notes-one-panel-view, .notes-one-panel-with-slideout-view, .notes-two-panels-view),
+    .notes-one-panel-with-slideout-view .notes-slideout {
+      top: 0 !important;
+      inset-block-start: 0 !important;
+    }
+    .main-view > .notes-three-panels-view.split-view,
+    .notes-one-panel-with-slideout-view .notes-slideout {
+      height: 100% !important;
+      block-size: 100% !important;
+    }
 
     #icloud-notes-back-to-list {
       display: none;
@@ -192,17 +204,17 @@
     }
 
     ${buttonSelector} {
-      min-width: ${20 * toolbarIconScale / zoom + 8}px !important;
-      min-height: ${16 * toolbarIconScale / zoom + 4}px !important;
+      min-width: calc(${20 * toolbarIconScale}px / var(--notes-zoom) + 8px) !important;
+      min-height: calc(${16 * toolbarIconScale}px / var(--notes-zoom) + 4px) !important;
     }
 
     ${buttonSelector} > svg.icon-svg {
-      transform: scale(${toolbarIconScale / zoom});
+      transform: scale(calc(${toolbarIconScale} / var(--notes-zoom)));
       transform-origin: center;
     }
 
     .folder-list-item-container .folder-list-item-row {
-      min-height: ${folderRowHeight / zoom}px;
+      min-height: calc(${folderRowHeight}px / var(--notes-zoom));
     }
 
     .folder-list-item-container .folder-list-item-row .folder-title-select-button {
@@ -214,7 +226,7 @@
 
     .folder-list-item-container .folder-list-item-row :is(.disclosure-button, .chevron-placeholder) {
       box-sizing: border-box;
-      width: ${36 / zoom}px;
+      width: calc(36px / var(--notes-zoom));
       margin: 0;
       padding: 0;
     }
@@ -227,11 +239,11 @@
     }
 
     .folder-list-item-row .folder-title {
-      font-size: ${folderFontSize / zoom}px !important;
+      font-size: calc(${folderFontSize}px / var(--notes-zoom)) !important;
     }
 
     .note-list-item-container .note-list-item-content .note-list-item-title {
-      font-size: ${noteListFontSize / zoom}px !important;
+      font-size: calc(${noteListFontSize}px / var(--notes-zoom)) !important;
       line-height: 1.25 !important;
     }
   `);
