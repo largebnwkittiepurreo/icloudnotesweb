@@ -171,7 +171,12 @@
   backButton.id = 'icloud-notes-back-to-list';
   backButton.textContent = '‹ 返回笔记列表';
   backButton.addEventListener('click', () => {
-    document.querySelector(selectedFolder)?.click();
+    const portraitEditor = window.matchMedia('(orientation: portrait)').matches
+      && document.querySelector('.notes-one-panel-view .notes-pad-view')?.getClientRects().length;
+    const nativeBack = portraitEditor && [...document.querySelectorAll(
+      '.notes-one-panel-view .nav-bar-button.back',
+    )].find((button) => button.getClientRects().length && button.getAttribute('aria-disabled') !== 'true');
+    (nativeBack || document.querySelector(selectedFolder))?.click();
   });
   document.body.append(backButton);
 
@@ -230,6 +235,19 @@
 
     body:has(:is(.notes-one-panel-view, .notes-two-panels-view) ${selectedFolder}):not(:has(.notes-three-panels-view))
       #icloud-notes-back-to-list { display: block; }
+
+    @media (orientation: portrait) {
+      #icloud-notes-back-to-list {
+        inset: auto calc(12px / var(--notes-zoom)) calc(38px / var(--notes-zoom)) auto;
+        background: var(--theme-color-backgroundPrimary, #fff);
+        border-radius: 8px;
+        min-height: calc(44px / var(--notes-zoom));
+        font-size: calc(16px / var(--notes-zoom));
+      }
+
+      body:has(.notes-one-panel-view .notes-pad-view):has(.notes-one-panel-view .nav-bar-button.back)
+        #icloud-notes-back-to-list { display: block; }
+    }
 
     .folder-title-select-button, .folder-list-item-row > .disclosure-button {
       touch-action: manipulation;
