@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         iCloud 备忘录平板字号
 // @namespace    local.icloud-notes
-// @version      0.10
+// @version      0.11
 // @description  隐藏 iCloud 横幅、调整列表字号并显示脚本版本
 // @match        https://www.icloud.com/notes
 // @match        https://www.icloud.com/notes/*
@@ -14,7 +14,8 @@
 
 (() => {
   const appZoom = 1.15;
-  const folderFontSize = 19;
+  const folderFontSize = 21;
+  const folderRowHeight = 52;
   const noteListFontSize = 20;
   const toolbarIconScale = 1.4;
   const frameSelector = 'iframe[src*="/applications/notes3/"]';
@@ -200,7 +201,28 @@
     }
 
     .folder-list-item-container .folder-list-item-row {
-      min-height: 40px;
+      min-height: ${folderRowHeight / zoom}px;
+    }
+
+    .folder-list-item-container .folder-list-item-row .folder-title-select-button {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      touch-action: manipulation;
+    }
+
+    .folder-list-item-container .folder-list-item-row :is(.disclosure-button, .chevron-placeholder) {
+      box-sizing: border-box;
+      width: ${36 / zoom}px;
+      margin: 0;
+      padding: 0;
+    }
+
+    .folder-list-item-container .folder-list-item-row .disclosure-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      align-self: stretch;
     }
 
     .folder-list-item-row .folder-title {
